@@ -1,0 +1,37 @@
+name: HyperFrames Script with Gemini
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'فكرة الفيديو أو المشهد لـ HyperFrames'
+        required: true
+        default: 'إعلان منتج قصير مدته 10 ثوانٍ'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate HyperFrames HTML scene
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ inputs.topic }}
+        run: |
+          PROMPT="اكتب ملف HTML وCSS وحركة متكاملة لمشهد فيديو متوافق مع HyperFrames للفكرة التالية: $TOPIC. أعطِ الكود فقط داخل HTML."
+          RESPONSE=$(curl -s -X POST \
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "{\"contents\":[{\"parts\":[{\"text\":$(jq -Rs . <<< "$PROMPT")}]}]}")
+
+          mkdir -p hyperframes-scene
+          echo "$RESPONSE" | jq -r '.candidates[0].content.parts[0].text // "<!-- no output -->"' > hyperframes-scene/scene.html
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add hyperframes-scene/scene.html
+          git commit -m "Add HyperFrames scene: $TOPIC" || true
+          git push
